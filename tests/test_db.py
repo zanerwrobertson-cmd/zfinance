@@ -2,7 +2,7 @@ import pandas as pd
 
 import pytest
 
-from zfinance.db import DEFAULT_DB, Store, device_db
+from zfinance.db import DEFAULT_DB, Store, device_db, visitor_db
 from zfinance.importers import parse_csv
 
 TD = """10/01/2025,MCDONALD'S #7326,10.06,,1614.94
@@ -54,3 +54,30 @@ def test_device_db_separates_by_ip():
     assert ":" not in device_db("fe80::1%eth0").name
     with pytest.raises(ValueError):
         device_db("../zfinance")
+
+
+def test_visitor_db_accepts_direct_and_trusted_proxy_visitors(monkeypatch):
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    site = "https://money.example"
+    assert visitor_db("127.0.0.1", [], "http://localhost:8501") == DEFAULT_DB
+    assert visitor_db("203.0.113.7", [], site) == device_db("203.0.113.7")
+    assert visitor_db("203.0.113.7", ["203.0.113.7, 10.0.0.5"], site) == device_db("203.0.113.7")
+
+
+@pytest.mark.parametrize("ip, forwarded, origin", [
+    ("10.0.0.5", ["203.0.113.7"], "https://money.example"),  # untrusted proxy
+    ("10.0.0.5", ["203.0.113.7, 10.0.0.5"], "https://money.example"),  # only the inner proxy trusted
+    ("10.0.0.5", ["203.0.113.7", "10.0.0.5"], "https://money.example"),  # same, as repeated headers
+    ("127.0.0.1", [], "https://money.example"),  # local proxy without X-Forwarded-For
+    ("127.0.0.1", [], ""),
+])
+def test_visitor_db_refuses_a_proxy_ip(monkeypatch, ip, forwarded, origin):
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    with pytest.raises(ValueError):
+        visitor_db(ip, forwarded, origin)
+
+
+def test_visitor_db_refuses_when_every_proxy_is_trusted(monkeypatch):
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+    with pytest.raises(ValueError):
+        visitor_db("203.0.113.7", ["203.0.113.7"], "https://money.example")
