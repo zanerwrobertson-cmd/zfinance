@@ -2,60 +2,28 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
-import uuid
-import weakref
-from pathlib import Path
-
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from streamlit.runtime.context import _get_client_context
 
 from zfinance import CATEGORIES, workflows
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
-from zfinance.db import Store, device_db
+from zfinance.db import DEFAULT_DB, Store, visitor_db
 from zfinance.importers import ImportFormatError, parse_csv, parse_mapped, preview_rows
 
 st.set_page_config(page_title="zfinance", layout="wide")
 
-
-def public_mode() -> bool:
-    if os.environ.get("ZFINANCE_PUBLIC") == "1":
-        return True
-    try:
-        return str(st.secrets.get("ZFINANCE_PUBLIC", "")) == "1"
-    except FileNotFoundError:  # no secrets.toml
-        return False
-
-
-PUBLIC = public_mode()
-if PUBLIC:
-    if "db_id" not in st.session_state:
-        st.session_state.db_id = uuid.uuid4().hex
-        # Only session_state holds this marker, so the file is deleted when Streamlit drops the session.
-        st.session_state.db_marker = marker = set()
-        path = Path(tempfile.gettempdir()) / f"zfinance-{st.session_state.db_id}.db"
-        weakref.finalize(marker, path.unlink, missing_ok=True)
-    store = Store(Path(tempfile.gettempdir()) / f"zfinance-{st.session_state.db_id}.db")
-    st.warning("Demo mode: your data is private to this browser tab and is deleted when the "
-               "session ends. Don't upload real bank exports here.")
-    st.caption("Demo data is preloaded. Go to Import to load your own CSV or clear it.")
-    # A flag, not an empty-database check, so "Delete all transactions" doesn't reload it.
-    if "demo_seeded" not in st.session_state:
-        with st.spinner("Loading demo data..."):
-            workflows.seed_demo(store)
-        st.session_state.demo_seeded = True
-else:
-    # Not st.context.ip_address: it returns None both for localhost and for an unknown client.
-    from streamlit.runtime.context import _get_client_context
-    client = _get_client_context()
-    try:
-        store = Store(device_db(client.remote_ip))
-    except (AttributeError, TypeError, ValueError):  # no client or no usable IP: show nothing
-        st.error("Couldn't identify this device, so no data is shown.")
-        st.stop()
+# Not st.context.ip_address: it returns None both for localhost and for an unknown client.
+client = _get_client_context()
+try:
+    store = Store(visitor_db(client.remote_ip, st.context.headers.get_all("X-Forwarded-For"),
+                             st.context.headers.get("Origin", "")))
+except (AttributeError, TypeError, ValueError):  # no client or no usable IP: show nothing
+    st.error("Couldn't identify this device, so no data is shown. If you host this app behind a "
+             "proxy, see Deploying in the README.")
+    st.stop()
 
 
 def retrain() -> None:
@@ -244,5 +212,5 @@ def page_budgets():
 
 
 pages = {"Import": page_import, "Review": page_review, "Dashboard": page_dashboard, "Budgets": page_budgets}
-choice = st.sidebar.radio("zfinance", list(pages), index=list(pages).index("Dashboard" if PUBLIC else "Import"))
+choice = st.sidebar.radio("zfinance", list(pages))
 pages[choice]()
