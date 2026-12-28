@@ -11,7 +11,7 @@ import streamlit as st
 from streamlit.runtime.context import _get_client_context
 
 from zfinance import CATEGORIES, workflows
-from zfinance.accounts import user_db
+from zfinance.accounts import delete_account, user_db
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, is_this_computer
@@ -237,8 +237,24 @@ def page_budgets():
         st.warning(f"{r.category}: on pace for ${r.projected:,.0f} against a ${r.limit:,.0f} limit.")
 
 
+def page_account():
+    st.header("Account")
+    st.write("zfinance stores what you import, your labels and your budgets. Your login, including "
+             "your email address, is kept by Auth0.")
+    st.subheader("Delete account")
+    sure = st.checkbox("Permanently delete my login and all my data. This can't be undone.")
+    if st.button("Delete my account", disabled=not sure):
+        try:
+            delete_account(store.path, st.user.sub, st.secrets["auth"][st.user.provider])
+        except OSError:
+            st.error("Couldn't finish deleting your account. Please try again.")
+        else:
+            st.logout()
+
+
 pages = {"Import": page_import, "Review": page_review, "Dashboard": page_dashboard, "Budgets": page_budgets}
 if signed_in:
+    pages["Account"] = page_account
     st.sidebar.button("Log out", on_click=st.logout)
 choice = st.sidebar.radio("zfinance", list(pages))
 pages[choice]()
