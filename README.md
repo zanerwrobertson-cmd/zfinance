@@ -1,6 +1,6 @@
 # zfinance
 
-A local-first personal finance app that imports bank CSV exports, categorizes transactions with a machine learning model, and learns from your corrections. Everything stays in a single SQLite file on your machine.
+A local-first personal finance app that imports bank CSV exports, categorizes transactions with a machine learning model, and learns from your corrections. Data is stored in SQLite files on the machine that runs the app, one per visitor IP address.
 
 ## Features
 
@@ -10,7 +10,6 @@ A local-first personal finance app that imports bank CSV exports, categorizes tr
 - **Review queue**: the least confident predictions come first. Correcting one can label every transaction from the same merchant, and retraining updates the rest.
 - **Dashboard**: monthly income, spending, savings rate, a category breakdown and detected recurring charges (subscriptions, rent, bills).
 - **Budgets**: monthly limits per category, spend vs. limit and a projection to month end.
-- **Demo data**: one click generates 12 months of realistic synthetic transactions.
 
 ## Setup
 
@@ -31,19 +30,21 @@ python scripts/evaluate.py       # the benchmark; writes reports/evaluation.md
 
 Versions are pinned so a new release of a dependency can't break the app. The pins were tested on Python 3.12.
 
-In the app, open **Import** and click **Load demo data** to try it without your own bank data. `sample_data/` also has example RBC and TD exports.
+To try it without your own bank data, open **Import** and upload one of the example RBC or TD exports in `sample_data/`.
 
-The database is created at `data/zfinance.db` (other devices on your network get `data/devices/<ip>.db`), which git ignores.
+The database is created at `data/zfinance.db` (visitors from other devices get `data/devices/<ip>.db`), which git ignores.
 
 ## Deploying
 
-To host a public demo on Streamlit Cloud, add this to the app's secrets (or set it as an environment variable):
+Each visitor's data is saved on the server in its own database, keyed by IP address: a browser on the server itself uses `data/zfinance.db`, everyone else gets `data/devices/<ip>.db`. There are no accounts.
 
-```toml
-ZFINANCE_PUBLIC = 1
-```
+**An IP address isn't a password.** People behind the same router, office, VPN or mobile carrier can share one and would see each other's transactions. Addresses also change, which hides a visitor's data from them and can show it to whoever gets the address next. Add a login before inviting people you don't know.
 
-In public mode each browser session gets its own temporary SQLite file, which is deleted when the session ends, and the app shows a banner warning visitors not to upload real bank exports. Without the setting, each device gets its own database, keyed by its IP address: this machine uses `data/zfinance.db` and other devices on your network get `data/devices/<ip>.db`, so they can't see your data. An IP address isn't a password (devices behind the same router or proxy share one), so still never deploy it publicly that way.
+- **Persistent disk**: `data/` must survive restarts. Streamlit Community Cloud doesn't guarantee that, so use a host with a persistent volume, and back it up.
+- **HTTPS**: serve the app through a proxy that terminates TLS.
+- **Proxy**: it must set `X-Forwarded-For` itself, replacing whatever the visitor sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). A proxy on the same machine is trusted automatically. Otherwise set the `FORWARDED_ALLOW_IPS` environment variable to the proxy's IP or network, for example `10.0.0.5`. Block direct access to the app's port.
+
+If the app can tell that it's seeing a proxy's address instead of the visitor's, or if `FORWARDED_ALLOW_IPS` is `*`, it shows an error and no data. It can't detect a remote proxy that sends no `X-Forwarded-For`: check that two visitors on different connections get different files in `data/devices/`.
 
 ## Architecture
 
@@ -126,4 +127,4 @@ What the numbers show:
 python -m pytest
 ```
 
-The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), and per-session database isolation.
+The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), and per-IP database isolation.
