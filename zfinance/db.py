@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import ipaddress
-import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -25,31 +23,6 @@ def is_this_computer(ip: str, forwarded: list[str], origin: str) -> bool:
     """
     local = ("localhost", "127.0.0.1", "::1")
     return ip in local and not forwarded and urlsplit(origin).hostname in local
-
-
-def device_db(ip: str) -> Path:
-    """Database for the device at `ip`: this machine keeps DEFAULT_DB, others get their own file."""
-    addr = ipaddress.ip_address(ip.split("%")[0])  # raises ValueError on anything that isn't an IP
-    addr = getattr(addr, "ipv4_mapped", None) or addr
-    if addr.is_loopback:
-        return DEFAULT_DB
-    return DEFAULT_DB.parent / "devices" / (str(addr).replace(":", "-") + ".db")
-
-
-def visitor_db(ip: str, forwarded: list[str], origin: str) -> Path:
-    """device_db for a web visitor. Raises ValueError if `ip` may be a proxy's, which visitors would share.
-
-    `forwarded` is the X-Forwarded-For header values and `origin` the Origin header.
-    """
-    if os.environ.get("FORWARDED_ALLOW_IPS", "").strip() == "*":
-        raise ValueError("trusting every proxy lets visitors fake their IP")
-    # shortcut: "ip:port" entries are refused, parse them if a proxy that sends ports is needed.
-    if forwarded and ",".join(forwarded).split(",")[0].strip() != ip:
-        raise ValueError("behind a proxy that isn't trusted")
-    path = device_db(ip)
-    if path == DEFAULT_DB and urlsplit(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise ValueError("behind a local proxy that doesn't send X-Forwarded-For")
-    return path
 
 
 SCHEMA = """
