@@ -1,6 +1,6 @@
 # zfinance
 
-A local-first personal finance app that imports bank CSV exports, categorizes transactions with a machine learning model, and learns from your corrections. Data is stored in SQLite files on the machine that runs the app, one per visitor IP address.
+A local-first personal finance app that imports bank CSV exports, categorizes transactions with a machine learning model, and learns from your corrections. Data is stored in SQLite files on the machine that runs the app, one per user.
 
 ## Features
 
@@ -10,6 +10,7 @@ A local-first personal finance app that imports bank CSV exports, categorizes tr
 - **Review queue**: the least confident predictions come first. Correcting one can label every transaction from the same merchant, and retraining updates the rest.
 - **Dashboard**: monthly income, spending, savings rate, a category breakdown and detected recurring charges (subscriptions, rent, bills).
 - **Budgets**: monthly limits per category, spend vs. limit and a projection to month end.
+- **Login** with Google, a passkey or a password when hosted, and self-service account deletion.
 
 ## Setup
 
@@ -32,19 +33,53 @@ Versions are pinned so a new release of a dependency can't break the app. The pi
 
 To try it without your own bank data, open **Import** and upload one of the example RBC or TD exports in `sample_data/`.
 
-The database is created at `data/zfinance.db` (visitors from other devices get `data/devices/<ip>.db`), which git ignores.
+Without a login set up, the app only opens on the computer running it and saves to `data/zfinance.db`. With one, each user gets `data/users/<hash>.db`. Git ignores all of `data/`.
 
 ## Deploying
 
-Each visitor's data is saved on the server in its own database, keyed by IP address: a browser on the server itself uses `data/zfinance.db`, everyone else gets `data/devices/<ip>.db`. There are no accounts.
+Login runs on [Auth0](https://auth0.com)'s hosted page, so the app never sees a password. Auth0 hashes passwords with bcrypt.
 
-**An IP address isn't a password.** People behind the same router, office, VPN or mobile carrier can share one and would see each other's transactions. Addresses also change, which hides a visitor's data from them and can show it to whoever gets the address next. Add a login before inviting people you don't know.
+### 1. Set up Auth0
 
-- **Persistent disk**: `data/` must survive restarts. Streamlit Community Cloud doesn't guarantee that, so use a host with a persistent volume, and back it up.
-- **HTTPS**: serve the app through a proxy that terminates TLS.
-- **Proxy**: it must set `X-Forwarded-For` itself, replacing whatever the visitor sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). A proxy on the same machine is trusted automatically. Otherwise set the `FORWARDED_ALLOW_IPS` environment variable to the proxy's IP or network, for example `10.0.0.5`. Block direct access to the app's port.
+1. Create a tenant, then a **Regular Web Application**. Set **Allowed Callback URLs** and **Allowed Logout URLs** to `https://YOUR_DOMAIN/oauth2callback` (add `http://localhost:8501/oauth2callback` to test locally).
+2. **Google**: under Authentication > Social, add Google with your own Google OAuth client ID and secret. Auth0's built-in developer keys are for testing only. Request only the basic profile and email.
+3. **Passkeys**: turn on Identifier First under Authentication > Authentication Profile, then turn on passkeys for the database connection.
+4. **Passwords**: in the database connection's password settings, activate the Flexible Password Policy. Require at least one number and one special character, set the minimum length to 12, and turn on the common-password dictionary.
+5. **Rate limits**: under Security > Attack Protection, turn on Brute-force Protection, Suspicious IP Throttling and Bot Detection. Include password reset in Bot Detection, because the other two only watch logins and signups.
+6. **Reset links**: they work once. In the Change Password email template, set **URL Lifetime** to `900` seconds (the default is 5 days).
+7. **Same message for unknown emails**: in Tenant Settings > Advanced, keep "Use a generic response in public signup API error message" on.
+8. **Account deletion**: turn on the application's **Client Credentials** grant and authorize it for the Auth0 Management API with only the `delete:users` scope.
+9. **Emails**: add your own email provider. Auth0's built-in one is for testing.
 
-If the app can tell that it's seeing a proxy's address instead of the visitor's, or if `FORWARDED_ALLOW_IPS` is `*`, it shows an error and no data. It can't detect a remote proxy that sends no `X-Forwarded-For`: check that two visitors on different connections get different files in `data/devices/`.
+### 2. Add the secrets
+
+Put this in `.streamlit/secrets.toml` (git ignores it) or your host's secrets. The `openid` scope means the app receives a user ID, not a name or email.
+
+```toml
+[auth]
+redirect_uri = "https://YOUR_DOMAIN/oauth2callback"
+cookie_secret = "output of: python -c 'import secrets; print(secrets.token_hex(32))'"
+
+[auth.google]
+client_id = "..."
+client_secret = "..."
+server_metadata_url = "https://YOUR_TENANT.auth0.com/.well-known/openid-configuration"
+client_kwargs = { scope = "openid" }
+authorize_params = { connection = "google-oauth2" }
+
+[auth.email]  # same values as above
+client_id = "..."
+client_secret = "..."
+server_metadata_url = "https://YOUR_TENANT.auth0.com/.well-known/openid-configuration"
+client_kwargs = { scope = "openid", prompt = "login" }
+```
+
+### 3. Host it
+
+- **HTTPS**: put the app behind a proxy that terminates TLS and redirects HTTP to HTTPS (Caddy does both by default). The app refuses to log anyone in if `redirect_uri` isn't HTTPS, except on localhost. Block direct access to the app's port.
+- **Persistent disk**: `data/` must survive restarts. Streamlit Community Cloud doesn't guarantee that, so use a host with a persistent volume. Deleting an account doesn't reach into backups, so expire them.
+
+Good to know: the same person using Google one day and a password the next gets two separate accounts. Sessions end when the Auth0 ID token expires (10 hours by default). To move your existing `data/zfinance.db` into your account, log in once, stop the app and copy it over the new file in `data/users/`.
 
 ## Architecture
 
@@ -53,6 +88,7 @@ app.py                    Streamlit UI: Import, Review, Dashboard, Budgets
 zfinance/
   importers.py            CSV parsing: header detection, headerless inference, manual mapping
   normalize.py            Cleans raw bank descriptions into merchant strings
+  accounts.py             Per-user databases and account deletion
   db.py                   SQLite store: transactions, budgets, model run history
   categorizer.py          Merchant memory + TF-IDF / logistic regression model, evaluation
   analytics.py            Monthly summaries, category breakdown, budgets, recurring charges
@@ -127,4 +163,4 @@ What the numbers show:
 python -m pytest
 ```
 
-The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), and per-IP database isolation.
+The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), per-user database isolation, and account deletion.
