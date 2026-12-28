@@ -75,12 +75,11 @@ def page_import():
                     import_parsed(res.df)
 
     st.divider()
-    st.subheader("Demo data")
-    st.caption("12 months of synthetic transactions. The first 2 months keep their labels; the model categorizes the rest.")
-    c1, c2 = st.columns(2)
-    if c1.button("Load demo data"):
-        st.success(workflows.seed_demo(store))
-    if c2.button("Delete all transactions"):
+    st.subheader("Your data")
+    if store.path != DEFAULT_DB:
+        st.caption("Saved on the server under your IP address. Anyone on the same internet connection "
+                   "can see it, and you won't see it if your address changes.")
+    if st.button("Delete all transactions"):
         store.clear()
         st.success("Cleared.")
 
