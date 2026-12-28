@@ -2,28 +2,58 @@
 
 from __future__ import annotations
 
+import time
+from urllib.parse import urlsplit
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from streamlit.runtime.context import _get_client_context
 
 from zfinance import CATEGORIES, workflows
+from zfinance.accounts import user_db
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
-from zfinance.db import DEFAULT_DB, Store, visitor_db
+from zfinance.db import DEFAULT_DB, Store, is_this_computer
 from zfinance.importers import ImportFormatError, parse_csv, parse_mapped, preview_rows
 
 st.set_page_config(page_title="zfinance", layout="wide")
 
-# Not st.context.ip_address: it returns None both for localhost and for an unknown client.
-client = _get_client_context()
-try:
-    store = Store(visitor_db(client.remote_ip, st.context.headers.get_all("X-Forwarded-For"),
-                             st.context.headers.get("Origin", "")))
-except (AttributeError, TypeError, ValueError):  # no client or no usable IP: show nothing
-    st.error("Couldn't identify this device, so no data is shown. If you host this app behind a "
-             "proxy, see Deploying in the README.")
+
+def open_store() -> Store:
+    """The signed-in user's store. Stops at the login page for anyone else."""
+    try:
+        auth = st.secrets.get("auth")
+    except FileNotFoundError:  # no secrets.toml
+        auth = None
+    if auth is None:  # no login set up: only the person at this computer gets in
+        # Not st.context.ip_address: it returns None both for localhost and for an unknown client.
+        client = _get_client_context()
+        headers = st.context.headers
+        if client and is_this_computer(client.remote_ip, headers.get_all("X-Forwarded-For"),
+                                       headers.get("Origin", "")):
+            return Store()
+        st.error("Login isn't set up, so this app only opens on the computer running it. "
+                 "See Deploying in the README.")
+        st.stop()
+    url = urlsplit(auth.get("redirect_uri", ""))
+    if url.scheme != "https" and url.hostname != "localhost":
+        st.error("Login needs HTTPS: redirect_uri must start with https://.")
+        st.stop()
+    if st.user.is_logged_in:
+        if st.user.exp > time.time():
+            return Store(user_db(st.user.sub))
+        st.logout()  # Streamlit's cookie lasts 30 days; end the session when the login itself expires
+        st.stop()
+    st.title("zfinance")
+    st.write("Log in to see your finances.")
+    st.button("Continue with Google", type="primary", on_click=st.login, args=["google"])
+    st.button("Use a passkey or password", on_click=st.login, args=["email"])
     st.stop()
+
+
+store = open_store()
+signed_in = store.path != DEFAULT_DB
 
 
 def retrain() -> None:
@@ -76,9 +106,6 @@ def page_import():
 
     st.divider()
     st.subheader("Your data")
-    if store.path != DEFAULT_DB:
-        st.caption("Saved on the server under your IP address. Anyone on the same internet connection "
-                   "can see it, and you won't see it if your address changes.")
     if st.button("Delete all transactions"):
         store.clear()
         st.success("Cleared.")
@@ -211,5 +238,7 @@ def page_budgets():
 
 
 pages = {"Import": page_import, "Review": page_review, "Dashboard": page_dashboard, "Budgets": page_budgets}
+if signed_in:
+    st.sidebar.button("Log out", on_click=st.logout)
 choice = st.sidebar.radio("zfinance", list(pages))
 pages[choice]()

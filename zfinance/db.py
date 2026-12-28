@@ -18,6 +18,15 @@ from .normalize import normalize_description
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "zfinance.db"
 
 
+def is_this_computer(ip: str, forwarded: list[str], origin: str) -> bool:
+    """Whether a visitor is on the machine running the app, not coming through a proxy on it.
+
+    `forwarded` is the X-Forwarded-For header values and `origin` the Origin header.
+    """
+    local = ("localhost", "127.0.0.1", "::1")
+    return ip in local and not forwarded and urlsplit(origin).hostname in local
+
+
 def device_db(ip: str) -> Path:
     """Database for the device at `ip`: this machine keeps DEFAULT_DB, others get their own file."""
     addr = ipaddress.ip_address(ip.split("%")[0])  # raises ValueError on anything that isn't an IP
