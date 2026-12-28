@@ -45,7 +45,7 @@ Login runs on [Auth0](https://auth0.com)'s hosted page, so the app never sees a 
 2. **Google**: under Authentication > Social, add Google with your own Google OAuth client ID and secret. Auth0's built-in developer keys are for testing only. Request only the basic profile and email.
 3. **Passkeys**: turn on Identifier First under Authentication > Authentication Profile, then turn on passkeys for the database connection.
 4. **Passwords**: in the database connection's password settings, activate the Flexible Password Policy. Require at least one number and one special character, set the minimum length to 12, and turn on the common-password dictionary.
-5. **Rate limits**: under Security > Attack Protection, turn on Brute-force Protection, Suspicious IP Throttling and Bot Detection. Include password reset in Bot Detection, because the other two only watch logins and signups.
+5. **Rate limits**: under Security > Attack Protection, turn on Brute-force Protection and Suspicious IP Throttling, which cover logins and signups. Auth0 already limits password resets (on the free plan, bursts of 10 and then 1 a minute per IP and email). Bot Detection adds a CAPTCHA but is a paid Enterprise add-on.
 6. **Reset links**: they work once. In the Change Password email template, set **URL Lifetime** to `900` seconds (the default is 5 days).
 7. **Same message for unknown emails**: in Tenant Settings > Advanced, keep "Use a generic response in public signup API error message" on.
 8. **Account deletion**: turn on the application's **Client Credentials** grant and authorize it for the Auth0 Management API with only the `delete:users` scope.
