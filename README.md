@@ -14,7 +14,7 @@ A local-first personal finance app that imports bank CSV exports, categorizes tr
 
 ## Setup
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ```bash
 git clone https://github.com/zanerwrobertson-cmd/zfinance.git
@@ -76,8 +76,14 @@ client_kwargs = { scope = "openid", prompt = "login" }
 
 ### 3. Host it
 
-- **HTTPS**: put the app behind a proxy that terminates TLS and redirects HTTP to HTTPS (Caddy does both by default). The app refuses to log anyone in if `redirect_uri` isn't HTTPS, except on localhost. Block direct access to the app's port.
-- **Persistent disk**: `data/` must survive restarts. Streamlit Community Cloud doesn't guarantee that, so use a host with a persistent volume. Deleting an account doesn't reach into backups, so expire them.
+On [Railway](https://railway.com), `railway.json` runs `start.py`, which writes the secrets file and starts the app:
+
+1. Create a service from this repo. The first deploy stops with a message until the next steps are done.
+2. Add a **volume mounted at `/app/data`** and turn on backups. All user data is saved there, and `start.py` won't run on Railway without it.
+3. Generate a domain and use it for `redirect_uri` and the Auth0 URLs in step 1.
+4. Add a `STREAMLIT_SECRETS_TOML` variable holding the whole secrets file from step 2, then redeploy.
+
+On another host, run `python start.py` with `PORT` and `STREAMLIT_SECRETS_TOML` set, keep `data/` on a persistent disk, and put the app behind a proxy that provides HTTPS. The app refuses to log anyone in if `redirect_uri` isn't HTTPS, except on localhost. Deleting an account doesn't reach into backups, so expire them.
 
 Good to know: the same person using Google one day and a password the next gets two separate accounts. Sessions end when the Auth0 ID token expires (10 hours by default). To move your existing `data/zfinance.db` into your account, log in once, stop the app and copy it over the new file in `data/users/`.
 
@@ -94,6 +100,7 @@ zfinance/
   analytics.py            Monthly summaries, category breakdown, budgets, recurring charges
   baseline.py             Keyword-rule baseline used for comparison
   synth.py                Synthetic transaction generator
+start.py                  Production entry point (Railway)
 scripts/evaluate.py       Benchmark against the baselines
 tests/                    pytest suite
 ```
@@ -163,4 +170,4 @@ What the numbers show:
 python -m pytest
 ```
 
-The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), per-user database isolation, and account deletion.
+The tests cover description normalization, the RBC, TD and generic headerless importers, sign inversion, manual mapping, dedup on re-import, protection of user labels, and the categorizer (training guards, exact and merchant-key memory, review-page label propagation, prediction sources, evaluation), per-user database isolation, account deletion, and startup checks.
