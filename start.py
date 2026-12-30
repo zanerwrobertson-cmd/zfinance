@@ -28,7 +28,7 @@ def main() -> None:
     SECRETS.touch(mode=0o600)
     SECRETS.write_text(text, encoding="utf-8")
     os.chdir(ROOT)  # Streamlit reads .streamlit/ from the current folder
-    os.execv(sys.executable, [sys.executable, "-m", "streamlit", "run", "app.py", "--server.headless=true",
+    os.execv(sys.executable, [sys.executable, "-m", "streamlit", "run", "server.py", "--server.headless=true",
                               "--server.address=0.0.0.0", f"--server.port={os.environ['PORT']}"])
 
 

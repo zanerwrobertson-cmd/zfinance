@@ -84,7 +84,7 @@ On [Railway](https://railway.com), `railpack.json` runs `start.py`, which writes
 3. Generate a domain and use it for `redirect_uri` and the Auth0 URLs in step 1.
 4. Add a `STREAMLIT_SECRETS_TOML` variable holding the whole secrets file from step 2, then redeploy.
 
-On another host, run `python start.py` with `PORT` and `STREAMLIT_SECRETS_TOML` set, keep `data/` on a persistent disk, and put the app behind a proxy that provides HTTPS. The app refuses to log anyone in if `redirect_uri` isn't HTTPS, except on localhost. Deleting an account doesn't reach into backups, so expire them.
+On another host, run `python start.py` (not `streamlit run app.py`, which skips the upload checks in `server.py`) with `PORT` and `STREAMLIT_SECRETS_TOML` set, keep `data/` on a persistent disk, and put the app behind a proxy that provides HTTPS. The app refuses to log anyone in if `redirect_uri` isn't HTTPS, except on localhost. Deleting an account doesn't reach into backups, so expire them.
 
 Good to know: the same person using Google one day and a password the next gets two separate accounts. Sessions end when the Auth0 ID token expires (10 hours by default). To move your existing `data/zfinance.db` into your account, log in once, stop the app and copy it over the new file in `data/users/`.
 
@@ -102,6 +102,7 @@ zfinance/
   baseline.py             Keyword-rule baseline used for comparison
   synth.py                Synthetic transaction generator
 start.py                  Production entry point (Railway)
+server.py                 Login check, upload limits and HTTPS header for the hosted app
 scripts/evaluate.py       Benchmark against the baselines
 tests/                    pytest suite
 ```
