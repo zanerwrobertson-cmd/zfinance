@@ -76,10 +76,11 @@ client_kwargs = { scope = "openid", prompt = "login" }
 
 ### 3. Host it
 
-On [Railway](https://railway.com), `railway.json` runs `start.py`, which writes the secrets file and starts the app:
+On [Railway](https://railway.com), `railpack.json` runs `start.py`, which writes the secrets file and starts the app:
 
 1. Create a service from this repo. The first deploy stops with a message until the next steps are done.
 2. Add a **volume mounted at `/app/data`** and turn on backups. All user data is saved there, and `start.py` won't run on Railway without it.
+   In the service settings, set the healthcheck path to `/_stcore/health`.
 3. Generate a domain and use it for `redirect_uri` and the Auth0 URLs in step 1.
 4. Add a `STREAMLIT_SECRETS_TOML` variable holding the whole secrets file from step 2, then redeploy.
 
