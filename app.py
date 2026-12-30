@@ -17,7 +17,7 @@ from zfinance import CATEGORIES, workflows
 from zfinance.accounts import delete_account, end_sessions, missing_auth, user_db, valid_login
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
-from zfinance.db import DEFAULT_DB, Store, is_this_computer
+from zfinance.db import DEFAULT_DB, Store, TooManyTransactions, is_this_computer
 from zfinance.importers import (
     ImportFormatError, ParseResult, UnreadableFileError, parse_csv, parse_mapped, preview_rows,
 )
@@ -78,7 +78,11 @@ def retrain() -> None:
 
 
 def import_parsed(df: pd.DataFrame) -> None:
-    inserted, skipped = store.add_transactions(df)
+    try:
+        inserted, skipped = store.add_transactions(df)
+    except TooManyTransactions as e:
+        st.error(f"{e}")
+        return
     st.success(f"Imported {inserted} transactions ({skipped} duplicates skipped).")
     if inserted:
         retrain()

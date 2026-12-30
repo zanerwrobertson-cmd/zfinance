@@ -36,6 +36,15 @@ from .normalize import merchant_key
 
 MIN_LABELS = 10
 MIN_CLASSES = 2
+MAX_TRAINING_ROWS = 3000  # training time grows with rows; memory still uses every label
+
+
+def limit_training_rows(labeled: pd.DataFrame) -> pd.DataFrame:
+    """At most MAX_TRAINING_ROWS, shared evenly so every category stays represented."""
+    if len(labeled) <= MAX_TRAINING_ROWS:
+        return labeled
+    shuffled = labeled.sample(frac=1, random_state=0)
+    return shuffled.groupby("category").head(MAX_TRAINING_ROWS // labeled["category"].nunique())
 
 
 class AmountFeatures(BaseEstimator, TransformerMixin):
@@ -126,8 +135,9 @@ class Categorizer:
         ok, msg = self.can_train(labeled)
         if not ok:
             raise ValueError(msg)
-        X = labeled[["clean_desc", "amount"]]
-        y = labeled["category"].astype(str)
+        rows = limit_training_rows(labeled)
+        X = rows[["clean_desc", "amount"]]
+        y = rows["category"].astype(str)
         self.pipeline = build_pipeline().fit(X, y)
         self.classes_ = list(self.pipeline.classes_)
         self.memory = MerchantMemory.from_labels(labeled)
@@ -172,7 +182,7 @@ def evaluate(labeled: pd.DataFrame, n_splits: int = 5, seed: int = 0) -> EvalRep
     ok, msg = Categorizer.can_train(labeled)
     if not ok:
         raise ValueError(msg)
-    labeled = labeled.reset_index(drop=True)
+    labeled = limit_training_rows(labeled).reset_index(drop=True)
     X = labeled[["clean_desc", "amount"]]
     y = labeled["category"].astype(str).to_numpy()
     groups = labeled["clean_desc"].map(merchant_key).to_numpy()

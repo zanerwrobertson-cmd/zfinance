@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+from zfinance import categorizer
 from zfinance.categorizer import Categorizer, MerchantMemory, evaluate, propagate_labels
 from zfinance.normalize import normalize_description
 from zfinance.synth import generate
@@ -98,3 +99,11 @@ def test_predict_with_source_reports_memory_and_model(labeled):
     cats, confs, sources = model.predict_with_source(test)
     assert sources == ["exact", "model"]
     assert (cats, confs) == tuple(model.predict(test))
+
+
+def test_training_is_capped_but_memory_keeps_every_label(labeled, monkeypatch):
+    monkeypatch.setattr(categorizer, "MAX_TRAINING_ROWS", 60)
+    rows = categorizer.limit_training_rows(labeled)
+    assert len(rows) <= 60 and set(rows["category"]) == set(labeled["category"])
+    model = Categorizer().fit(labeled)
+    assert set(model.memory.exact) == set(labeled["clean_desc"])

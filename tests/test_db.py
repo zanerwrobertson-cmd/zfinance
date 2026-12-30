@@ -2,6 +2,7 @@ import pandas as pd
 
 import pytest
 
+from zfinance import db
 from zfinance.db import Store, is_this_computer
 from zfinance.importers import parse_csv
 
@@ -55,3 +56,14 @@ def test_stores_on_different_paths_are_isolated(tmp_path):
 ])
 def test_is_this_computer(ip, forwarded, origin, expected):
     assert is_this_computer(ip, forwarded, origin) is expected
+
+
+def test_import_over_the_limit_changes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "MAX_TRANSACTIONS", 4)
+    store = Store(tmp_path / "t.db")
+    store.add_transactions(parse_csv(TD).df)
+    more = TD.replace("SECOND CUP", "METRO")
+    with pytest.raises(db.TooManyTransactions):
+        store.add_transactions(parse_csv(more).df)
+    assert len(store.transactions()) == 3
+    assert store.add_transactions(parse_csv(TD).df) == (0, 3)  # duplicates don't count

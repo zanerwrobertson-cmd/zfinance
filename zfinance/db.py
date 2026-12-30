@@ -25,6 +25,13 @@ def is_this_computer(ip: str, forwarded: list[str], origin: str) -> bool:
     return ip in local and not forwarded and urlsplit(origin).hostname in local
 
 
+MAX_TRANSACTIONS = 50_000  # per user, so one account can't fill the disk or slow the app for everyone
+
+
+class TooManyTransactions(ValueError):
+    pass
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS transactions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,6 +98,8 @@ class Store:
     def add_transactions(self, df: pd.DataFrame) -> tuple[int, int]:
         """Insert parsed transactions. Returns (inserted, skipped_as_duplicate)."""
         df = df.copy()
+        for column in ("description", "account"):
+            df[column] = df[column].astype(str).str[:300]
         df["txn_hash"] = self._hashes(df)
         now = datetime.now().isoformat(timespec="seconds")
         # Optional pre-labelled category column (used by the synthetic demo data).
@@ -123,6 +132,9 @@ class Store:
                 rows,
             )
             after = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+            if after > MAX_TRANSACTIONS:  # raising here rolls the import back
+                raise TooManyTransactions(f"That would pass the limit of {MAX_TRANSACTIONS:,} transactions, "
+                                          "so nothing was imported.")
         inserted = after - before
         return inserted, len(rows) - inserted
 
