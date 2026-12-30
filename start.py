@@ -5,6 +5,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from zfinance.accounts import missing_auth
+
 ROOT = Path(__file__).resolve().parent
 SECRETS = ROOT / ".streamlit" / "secrets.toml"
 
@@ -14,12 +16,14 @@ def main() -> None:
     if not text.strip():
         sys.exit("STREAMLIT_SECRETS_TOML is not set.")
     try:
-        tomllib.loads(text)
+        auth = tomllib.loads(text).get("auth", {})
     except tomllib.TOMLDecodeError:  # its message can quote the file, so don't print it
         sys.exit("STREAMLIT_SECRETS_TOML is not valid TOML.")
     # Without a volume here, Railway erases user data on every deploy.
     if "RAILWAY_PROJECT_ID" in os.environ and os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") != str(ROOT / "data"):
         sys.exit(f"Mount a Railway volume at {ROOT / 'data'}.")
+    if missing := missing_auth(auth):
+        sys.exit(f"Missing or unsafe in STREAMLIT_SECRETS_TOML: {', '.join(missing)}.")
     SECRETS.parent.mkdir(exist_ok=True)
     SECRETS.touch(mode=0o600)
     SECRETS.write_text(text, encoding="utf-8")

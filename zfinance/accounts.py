@@ -20,8 +20,12 @@ def user_db(sub: str) -> Path:
 
 
 def missing_auth(auth: Mapping) -> list[str]:
-    """Names of the login settings that are absent or empty. Never includes a value."""
-    missing = [k for k in ("redirect_uri", "cookie_secret") if not auth.get(k)]
+    """Names of the login settings that are absent, empty or unsafe. Never includes a value."""
+    missing = [] if auth.get("redirect_uri") else ["redirect_uri"]
+    # Anyone who can guess this secret can log in as any user, so placeholders must not pass.
+    secret = str(auth.get("cookie_secret") or "")
+    if len(secret) < 32 or len(set(secret)) < 8 or " " in secret:
+        missing.append("cookie_secret (needs 32+ random characters)")
     for section in ("google", "email"):
         provider = auth.get(section) or {}
         missing += [f"{section}.{k}" for k in ("client_id", "client_secret", "server_metadata_url")

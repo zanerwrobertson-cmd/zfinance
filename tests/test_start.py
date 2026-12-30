@@ -17,6 +17,7 @@ VALID = 'client_secret = "hunter2"'
     ({"STREAMLIT_SECRETS_TOML": VALID, "RAILWAY_PROJECT_ID": "p"}, "Mount a Railway volume"),
     ({"STREAMLIT_SECRETS_TOML": VALID, "RAILWAY_PROJECT_ID": "p", "RAILWAY_VOLUME_MOUNT_PATH": "/data"},
      "Mount a Railway volume"),
+    ({"STREAMLIT_SECRETS_TOML": VALID}, "cookie_secret (needs 32+ random characters)"),
 ])
 def test_bad_setup_stops_without_printing_secrets(env, message):
     base = {k: v for k, v in os.environ.items() if not k.startswith(("RAILWAY_", "STREAMLIT_"))}

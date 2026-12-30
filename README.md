@@ -58,7 +58,7 @@ Put this in `.streamlit/secrets.toml` (git ignores it) or your host's secrets. T
 ```toml
 [auth]
 redirect_uri = "https://YOUR_DOMAIN/oauth2callback"
-cookie_secret = "output of: python -c 'import secrets; print(secrets.token_hex(32))'"
+cookie_secret = "REPLACE_ME"  # run: python -c "import secrets; print(secrets.token_hex(32))"
 
 [auth.google]
 client_id = "..."

@@ -43,7 +43,7 @@ def open_store() -> Store:
                  "See Deploying in the README.")
         st.stop()
     if missing := missing_auth(auth):
-        st.error(f"Login isn't fully set up. Missing from the secrets: {', '.join(missing)}.")
+        st.error(f"Login isn't fully set up. Missing or unsafe in the secrets: {', '.join(missing)}.")
         st.stop()
     url = urlsplit(auth["redirect_uri"])
     if url.scheme != "https" and url.hostname != "localhost":
