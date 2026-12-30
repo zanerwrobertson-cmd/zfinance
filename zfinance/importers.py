@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 from dataclasses import dataclass
 
@@ -69,13 +70,19 @@ def _parse_amount(val) -> float | None:
     s = str(val).strip()
     if s == "" or s == "-":
         return None
-    neg = s.startswith("(") and s.endswith(")")
-    s = s.strip("()").replace("$", "").replace(",", "").replace(" ", "")
+    neg = (s.startswith("(") and s.endswith(")")) or s.endswith("-")
+    s = re.sub(r"[$\s]", "", s.strip("()").removesuffix("-"))
+    # Quebec-style "1 234,56" or "1.234,56": the comma is the decimal point, not a separator.
+    if re.fullmatch(r"[+-]?[\d.]*,\d{1,2}(CR)?", s, re.I):
+        s = s.replace(".", "").replace(",", ".")
+    s = s.replace(",", "")
     if s.upper().endswith("CR"):
         s = s[:-2]
     try:
         v = float(s)
     except ValueError:
+        return None
+    if not math.isfinite(v):  # float() accepts "inf" and "nan"
         return None
     return -v if neg else v
 

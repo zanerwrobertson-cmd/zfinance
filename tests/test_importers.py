@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from zfinance.importers import ImportFormatError, parse_csv, parse_mapped
+from zfinance.importers import (
+    ImportFormatError, _parse_amount, parse_csv, parse_mapped,
+)
 
 SAMPLES = Path(__file__).resolve().parent.parent / "sample_data"
 
@@ -70,3 +72,17 @@ def test_manual_mapping_fallback():
     res = parse_mapped(data, date_col=1, desc_col=0, amount_col=2, skip_rows=1)
     assert list(res.df["amount"]) == [-3.25, 7.0]
     assert list(res.df["description"]) == ["hello", "world"]
+
+
+@pytest.mark.parametrize("text, amount", [
+    ("12,50", 12.5), ("-1,5", -1.5), ("1 234,56", 1234.56), ("1\u00a0234,56 $", 1234.56), ("1.234,56", 1234.56),
+    ("1,234.56", 1234.56), ("1,234", 1234), ("$1,234,567.89", 1234567.89), ("(5.00)", -5), ("45.00-", -45),
+    ("12.50CR", 12.5), ("inf", None), ("-Infinity", None), ("1e400", None), ("nan", None), ("abc", None),
+])
+def test_parse_amount(text, amount):
+    assert _parse_amount(text) == amount
+
+
+def test_infinite_amount_is_skipped_with_a_warning():
+    res = parse_csv("Date,Description,Amount\n2026-01-02,METRO,-5.00\n2026-01-03,ESSO,-6.00\n2026-01-04,X,inf\n")
+    assert len(res.df) == 2 and "Skipped 1 row" in res.warnings[0]
