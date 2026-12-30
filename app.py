@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from urllib.parse import urlsplit
 
+from functools import partial
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -16,7 +18,9 @@ from zfinance.accounts import delete_account, end_sessions, missing_auth, user_d
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, is_this_computer
-from zfinance.importers import ImportFormatError, UnreadableFileError, parse_csv, parse_mapped, preview_rows
+from zfinance.importers import (
+    ImportFormatError, ParseResult, UnreadableFileError, parse_csv, parse_mapped, preview_rows,
+)
 
 if not runtime.exists():  # plain `python app.py`, where st.stop() doesn't stop anything
     sys.exit("zfinance can't run with `python app.py`. Use `python start.py` when hosted, "
@@ -80,6 +84,16 @@ def import_parsed(df: pd.DataFrame) -> None:
         retrain()
 
 
+def with_date_order(file_id: str, parse) -> ParseResult | None:
+    """Parse a file, asking which comes first if its dates could be read either way."""
+    res = parse()
+    if not res.ambiguous_dates:
+        return res
+    order = st.radio("These dates could be read two ways. Which number comes first?", ["Month", "Day"],
+                     index=None, horizontal=True, key=f"date-order-{file_id}")
+    return parse(day_first=order == "Day") if order else None
+
+
 # ---------------- pages ----------------
 
 
@@ -92,7 +106,9 @@ def page_import():
     if up is not None:
         data = up.getvalue()
         try:
-            res = parse_csv(data, account_name=account, invert_sign=invert)
+            res = with_date_order(up.file_id, partial(parse_csv, data, account_name=account, invert_sign=invert))
+            if res is None:
+                return
             st.caption(f"Detected format: {res.source_format}")
             for w in res.warnings:
                 st.warning(w)
@@ -112,8 +128,9 @@ def page_import():
             desc_col = c2.selectbox("Description column", cols, min(1, width - 1))
             amt_col = c3.selectbox("Amount column", cols, min(2, width - 1))
             skip = c4.number_input("Skip rows", 0, 20, 0)
-            if st.button("Import with this mapping", type="primary"):
-                res = parse_mapped(data, date_col, desc_col, amt_col, int(skip), account, invert)
+            res = with_date_order(
+                up.file_id, partial(parse_mapped, data, date_col, desc_col, amt_col, int(skip), account, invert))
+            if res and st.button("Import with this mapping", type="primary"):
                 if res.df.empty:
                     st.error("No rows parsed with that mapping.")
                 else:
