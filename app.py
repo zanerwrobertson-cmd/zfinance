@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import sys
-from urllib.parse import urlsplit
-
 from functools import partial
+from urllib.parse import urlsplit
 
 import pandas as pd
 import plotly.express as px
