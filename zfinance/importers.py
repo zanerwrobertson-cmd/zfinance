@@ -100,6 +100,13 @@ def _parse_amount(val) -> float | None:
     return -v if neg else v
 
 
+def escape_formula(value):
+    """Stop spreadsheets running text like "=HYPERLINK(...)" when a table is downloaded and opened."""
+    if isinstance(value, str) and value[:1] in tuple("=+-@\t\r") and _parse_amount(value) is None:
+        return "'" + value
+    return value
+
+
 def _numeric_dates(s: pd.Series) -> tuple[pd.Series, pd.Series] | None:
     """Dates like 02/03/2026 read (month first, day first), or None if they aren't in that form."""
     s = s.str.replace(r"^(\d{1,2})[-.](\d{1,2})[-.](\d{4}|\d{2})$", r"\1/\2/\3", regex=True)

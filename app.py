@@ -19,7 +19,8 @@ from zfinance.analytics import budget_status, category_by_month, detect_recurrin
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, TooManyTransactions, is_this_computer
 from zfinance.importers import (
-    ImportFormatError, ParseResult, UnreadableFileError, parse_csv, parse_mapped, preview_rows,
+    ImportFormatError, ParseResult, UnreadableFileError, escape_formula, parse_csv,
+    parse_mapped, preview_rows,
 )
 
 if not runtime.exists():  # plain `python app.py`, where st.stop() doesn't stop anything
@@ -88,6 +89,11 @@ def import_parsed(df: pd.DataFrame) -> None:
         retrain()
 
 
+def safe(df: pd.DataFrame) -> pd.DataFrame:
+    """For display: every table on the page can be downloaded as a CSV."""
+    return df.apply(lambda column: column.map(escape_formula) if column.dtype == object else column)
+
+
 def with_date_order(file_id: str, parse) -> ParseResult | None:
     """Parse a file, asking which comes first if its dates could be read either way."""
     res = parse()
@@ -116,7 +122,7 @@ def page_import():
             st.caption(f"Detected format: {res.source_format}")
             for w in res.warnings:
                 st.warning(w)
-            st.dataframe(res.df.head(20), width="stretch")
+            st.dataframe(safe(res.df.head(20)), width="stretch")
             if st.button("Import these transactions", type="primary"):
                 import_parsed(res.df)
         except UnreadableFileError as e:
@@ -124,7 +130,7 @@ def page_import():
         except ImportFormatError as e:
             st.error(f"{e}")
             rows = preview_rows(data)
-            st.dataframe(pd.DataFrame(rows), width="stretch")
+            st.dataframe(safe(pd.DataFrame(rows)), width="stretch")
             width = max(len(r) for r in rows)
             cols = list(range(width))
             c1, c2, c3, c4 = st.columns(4)
@@ -171,7 +177,7 @@ def page_review():
     n = st.slider("Rows to show", 10, 200, 50)
     shown = queue.head(n)[["id", "date", "description", "amount", "category", "confidence"]]
     select_all = st.checkbox("Select all", help="Tick confirm on every row shown")
-    shown = shown.assign(confirm=select_all)
+    shown = safe(shown).assign(confirm=select_all)
     edited = st.data_editor(
         shown,
         hide_index=True,
@@ -231,7 +237,7 @@ def page_dashboard():
         st.caption("None detected.")
     else:
         st.metric("Total per year", f"${rec['annual_cost'].sum():,.0f}")
-        st.dataframe(rec, hide_index=True, width="stretch")
+        st.dataframe(safe(rec), hide_index=True, width="stretch")
 
 
 def page_budgets():

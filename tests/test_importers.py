@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from zfinance.importers import (
-    ImportFormatError, UnreadableFileError, _parse_amount, parse_csv, parse_mapped,
+    ImportFormatError, UnreadableFileError, _parse_amount, escape_formula, parse_csv,
+    parse_mapped,
 )
 
 SAMPLES = Path(__file__).resolve().parent.parent / "sample_data"
@@ -123,3 +124,13 @@ def test_clear_dates_are_not_flagged(dates, month):
     res = _dates(*dates)
     assert not res.ambiguous_dates
     assert len(res.df) == len(dates) and set(res.df["date"].dt.month) == {month}
+
+
+@pytest.mark.parametrize("text", ['=HYPERLINK("http://x")', "@SUM(1+1)", "+1+cmd|'/C calc'!A0", "-2+3+cmd|'/C calc'!A0", "\t=1"])
+def test_formulas_are_escaped(text):
+    assert escape_formula(text) == "'" + text
+
+
+@pytest.mark.parametrize("value", ["METRO", "-5.00", "+1.25", "", None, 3.5])
+def test_ordinary_values_are_not_escaped(value):
+    assert escape_formula(value) == value
