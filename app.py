@@ -2,20 +2,26 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from urllib.parse import urlsplit
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from streamlit import runtime
 from streamlit.runtime.context import _get_client_context
 
 from zfinance import CATEGORIES, workflows
-from zfinance.accounts import delete_account, user_db
+from zfinance.accounts import delete_account, missing_auth, user_db
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, is_this_computer
 from zfinance.importers import ImportFormatError, parse_csv, parse_mapped, preview_rows
+
+if not runtime.exists():  # plain `python app.py`, where st.stop() doesn't stop anything
+    sys.exit("zfinance can't run with `python app.py`. Use `python start.py` when hosted, "
+             "or `streamlit run app.py` on your own computer.")
 
 st.set_page_config(page_title="zfinance", layout="wide")
 
@@ -36,7 +42,10 @@ def open_store() -> Store:
         st.error("Login isn't set up, so this app only opens on the computer running it. "
                  "See Deploying in the README.")
         st.stop()
-    url = urlsplit(auth.get("redirect_uri", ""))
+    if missing := missing_auth(auth):
+        st.error(f"Login isn't fully set up. Missing from the secrets: {', '.join(missing)}.")
+        st.stop()
+    url = urlsplit(auth["redirect_uri"])
     if url.scheme != "https" and url.hostname != "localhost":
         st.error("Login needs HTTPS: redirect_uri must start with https://.")
         st.stop()

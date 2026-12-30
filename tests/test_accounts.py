@@ -4,7 +4,7 @@ from urllib.error import URLError
 import pytest
 
 from zfinance import accounts
-from zfinance.accounts import delete_account, user_db
+from zfinance.accounts import delete_account, missing_auth, user_db
 from zfinance.db import DEFAULT_DB
 
 PROVIDER = {"client_id": "id", "client_secret": "secret",
@@ -17,6 +17,15 @@ def test_user_db_is_separate_per_user_and_stays_in_its_folder():
     assert a.parent == b.parent == DEFAULT_DB.parent / "users"
     with pytest.raises(ValueError):
         user_db("")
+
+
+def test_missing_auth_names_settings_but_never_values():
+    auth = {"redirect_uri": "https://x/oauth2callback", "cookie_secret": "hunter2",
+            "google": PROVIDER, "email": PROVIDER}
+    assert missing_auth(auth) == []
+    assert missing_auth(auth | {"cookie_secret": "", "email": {"client_id": "hunter2"}}) == [
+        "cookie_secret", "email.client_secret", "email.server_metadata_url"]
+    assert len(missing_auth({})) == 8
 
 
 def test_delete_account_removes_data_and_login(tmp_path, monkeypatch):

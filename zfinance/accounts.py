@@ -19,6 +19,16 @@ def user_db(sub: str) -> Path:
     return DEFAULT_DB.parent / "users" / (hashlib.sha256(sub.encode()).hexdigest() + ".db")
 
 
+def missing_auth(auth: Mapping) -> list[str]:
+    """Names of the login settings that are absent or empty. Never includes a value."""
+    missing = [k for k in ("redirect_uri", "cookie_secret") if not auth.get(k)]
+    for section in ("google", "email"):
+        provider = auth.get(section) or {}
+        missing += [f"{section}.{k}" for k in ("client_id", "client_secret", "server_metadata_url")
+                    if not provider.get(k)]
+    return missing
+
+
 def delete_account(db: Path, sub: str, provider: Mapping[str, str]) -> None:
     """Delete a user's data and their Auth0 login. Raises OSError if either fails; safe to retry.
 

@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -23,3 +24,14 @@ def test_bad_setup_stops_without_printing_secrets(env, message):
     assert r.returncode == 1
     assert message in r.stderr
     assert "hunter2" not in r.stdout + r.stderr
+
+
+def test_plain_python_app_explains_itself_instead_of_crashing():
+    r = subprocess.run([sys.executable, START.with_name("app.py")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert "python start.py" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_railpack_starts_the_app_through_start_py():
+    config = json.loads(START.with_name("railpack.json").read_text())
+    assert config["deploy"]["startCommand"] == "python start.py"
