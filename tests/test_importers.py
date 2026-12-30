@@ -101,3 +101,25 @@ def test_old_mac_line_endings_and_skipping_every_row():
     data = b"Date,Description,Amount\r2026-01-02,METRO,-5.00\r2026-01-03,ESSO,-6.00\r"
     assert len(parse_csv(data).df) == 2
     assert parse_mapped(data, 0, 1, 2, skip_rows=20).df.empty
+
+
+def _dates(*dates, **kwargs):
+    return parse_csv("Date,Description,Amount\n" + "".join(f"{d},SHOP,-1.00\n" for d in dates), **kwargs)
+
+
+def test_ambiguous_dates_are_flagged_and_follow_the_answer():
+    res = _dates("03/02/2026", "04/02/2026")
+    assert res.ambiguous_dates
+    assert _dates("03/02/2026", "04/02/2026", day_first=True).df["date"].dt.month.tolist() == [2, 2]
+    assert _dates("03/02/2026", "04/02/2026", day_first=False).df["date"].dt.month.tolist() == [3, 4]
+
+
+@pytest.mark.parametrize("dates, month", [
+    ([f"{d:02d}/02/2026" for d in range(3, 14)], 2),  # one day above 12 settles it: day first
+    ([f"02/{d:02d}/2026" for d in range(3, 14)], 2),  # month first
+    (["2026-02-03"], 2), (["02/02/2026"], 2), (["13-02-2026"], 2), (["13/02/26"], 2),
+])
+def test_clear_dates_are_not_flagged(dates, month):
+    res = _dates(*dates)
+    assert not res.ambiguous_dates
+    assert len(res.df) == len(dates) and set(res.df["date"].dt.month) == {month}
