@@ -9,7 +9,8 @@ NON_SPENDING = {"Income", "Transfer"}
 
 
 def _spending(df: pd.DataFrame) -> pd.DataFrame:
-    d = df[(df["amount"] < 0) & (~df["category"].isin(NON_SPENDING))].copy()
+    """Money out, with refunds (money in under a spending category) as negative spend."""
+    d = df[~df["category"].isin(NON_SPENDING)].copy()
     d["spend"] = -d["amount"]
     return d
 
@@ -20,7 +21,7 @@ def monthly_summary(df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=["month", "income", "spending", "net", "savings_rate"])
     d = df.copy()
     d["month"] = d["date"].dt.to_period("M")
-    income = d[(d["amount"] > 0) & (d["category"] != "Transfer")].groupby("month")["amount"].sum()
+    income = d[d["category"] == "Income"].groupby("month")["amount"].sum()
     spend = _spending(d).groupby("month")["spend"].sum()
     out = pd.DataFrame({"income": income, "spending": spend}).fillna(0.0)
     out["net"] = out["income"] - out["spending"]

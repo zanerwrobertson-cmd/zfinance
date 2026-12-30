@@ -228,7 +228,7 @@ def page_dashboard():
     left.plotly_chart(px.bar(cbm, x="month", y="spend", color="category", title="Spending by category"),
                       width="stretch")
     month = right.selectbox("Month", sorted(cbm["month"].unique(), reverse=True))
-    right.plotly_chart(px.pie(cbm[cbm["month"] == month], names="category", values="spend", hole=0.4),
+    right.plotly_chart(px.pie(cbm[(cbm["month"] == month) & (cbm["spend"] > 0)], names="category", values="spend", hole=0.4),
                        width="stretch")
 
     st.subheader("Recurring charges")
