@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-import time
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -13,7 +12,7 @@ from streamlit import runtime
 from streamlit.runtime.context import _get_client_context
 
 from zfinance import CATEGORIES, workflows
-from zfinance.accounts import delete_account, missing_auth, user_db
+from zfinance.accounts import delete_account, end_sessions, missing_auth, user_db, valid_login
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, is_this_computer
@@ -50,9 +49,9 @@ def open_store() -> Store:
         st.error("Login needs HTTPS: redirect_uri must start with https://.")
         st.stop()
     if st.user.is_logged_in:
-        if st.user.exp > time.time():
+        if valid_login(st.user.to_dict()):
             return Store(user_db(st.user.sub))
-        st.logout()  # Streamlit's cookie lasts 30 days; end the session when the login itself expires
+        st.logout()  # Streamlit's cookie lasts 30 days, longer than the login it holds
         st.stop()
     st.title("zfinance")
     st.write("Log in to see your finances.")
@@ -63,6 +62,11 @@ def open_store() -> Store:
 
 store = open_store()
 signed_in = store.path != DEFAULT_DB
+
+
+def log_out() -> None:
+    end_sessions(st.user.sub)
+    st.logout()
 
 
 def retrain() -> None:
@@ -256,7 +260,7 @@ def page_account():
         try:
             delete_account(store.path, st.user.sub, st.secrets["auth"][st.user.provider])
         except OSError:
-            st.error("Couldn't finish deleting your account. Please try again.")
+            st.error("Couldn't finish deleting your account. Log in again and retry.")
         else:
             st.logout()
 
@@ -264,6 +268,6 @@ def page_account():
 pages = {"Import": page_import, "Review": page_review, "Dashboard": page_dashboard, "Budgets": page_budgets}
 if signed_in:
     pages["Account"] = page_account
-    st.sidebar.button("Log out", on_click=st.logout)
+    st.sidebar.button("Log out", on_click=log_out, help="Logs you out on all your devices")
 choice = st.sidebar.radio("zfinance", list(pages))
 pages[choice]()
