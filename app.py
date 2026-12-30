@@ -16,7 +16,7 @@ from zfinance.accounts import delete_account, end_sessions, missing_auth, user_d
 from zfinance.analytics import budget_status, category_by_month, detect_recurring, monthly_summary
 from zfinance.categorizer import propagate_labels
 from zfinance.db import DEFAULT_DB, Store, is_this_computer
-from zfinance.importers import ImportFormatError, parse_csv, parse_mapped, preview_rows
+from zfinance.importers import ImportFormatError, UnreadableFileError, parse_csv, parse_mapped, preview_rows
 
 if not runtime.exists():  # plain `python app.py`, where st.stop() doesn't stop anything
     sys.exit("zfinance can't run with `python app.py`. Use `python start.py` when hosted, "
@@ -99,6 +99,8 @@ def page_import():
             st.dataframe(res.df.head(20), width="stretch")
             if st.button("Import these transactions", type="primary"):
                 import_parsed(res.df)
+        except UnreadableFileError as e:
+            st.error(f"{e}")
         except ImportFormatError as e:
             st.error(f"{e}")
             rows = preview_rows(data)

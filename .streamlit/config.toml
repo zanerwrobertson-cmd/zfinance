@@ -1,5 +1,8 @@
 [browser]
 gatherUsageStats = false
 
+[client]
+showErrorDetails = "none"  # details go to the server log, not the visitor
+
 [server]
 maxUploadSize = 10

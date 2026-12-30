@@ -32,6 +32,10 @@ class ImportFormatError(ValueError):
     pass
 
 
+class UnreadableFileError(ImportFormatError):
+    """The file has no rows to show, so mapping its columns by hand can't help either."""
+
+
 # Header synonyms, lowercase. Order matters: first match wins.
 DATE_HEADERS = ["transaction date", "date posted", "posted date", "date"]
 DESC_HEADERS = ["description 1", "description", "merchant", "payee", "details", "name", "memo"]
@@ -51,6 +55,8 @@ class ParseResult:
 
 def _read_raw(data: bytes | str) -> list[list[str]]:
     if isinstance(data, bytes):
+        if b"\0" in data:  # Excel files, images and other binary data
+            raise UnreadableFileError("This isn't a CSV file. Export your transactions as CSV and try again.")
         for enc in ("utf-8-sig", "cp1252", "latin-1"):
             try:
                 text = data.decode(enc)
@@ -59,9 +65,15 @@ def _read_raw(data: bytes | str) -> list[list[str]]:
                 continue
     else:
         text = data
-    rows = list(csv.reader(io.StringIO(text)))
+    try:
+        rows = list(csv.reader(io.StringIO(text, newline=None)))  # newline=None: accept any line ending
+    except csv.Error:
+        raise UnreadableFileError("This file is damaged or isn't a CSV file.") from None
     rows = [[c.strip() for c in r] for r in rows]
-    return [r for r in rows if any(c for c in r)]
+    rows = [r for r in rows if any(c for c in r)]
+    if not rows:
+        raise UnreadableFileError("File is empty.")
+    return rows
 
 
 def _parse_amount(val) -> float | None:
@@ -239,9 +251,6 @@ def _from_inference(rows: list[list[str]]) -> ParseResult:
 def parse_csv(data: bytes | str, account_name: str = "", invert_sign: bool = False) -> ParseResult:
     """Parse a bank CSV export. Negative amounts are money out."""
     rows = _read_raw(data)
-    if not rows:
-        raise ImportFormatError("File is empty.")
-
     result = None
     for idx, row in enumerate(rows[:15]):
         lowered = [c.lower() for c in row]
@@ -288,7 +297,7 @@ def parse_mapped(
 ) -> ParseResult:
     """Manual fallback: the user says which column is which."""
     rows = _read_raw(data)[skip_rows:]
-    width = max(len(r) for r in rows)
+    width = max((len(r) for r in rows), default=0)
     rows = [(r + [""] * width)[:width] for r in rows]
     df = pd.DataFrame(
         {

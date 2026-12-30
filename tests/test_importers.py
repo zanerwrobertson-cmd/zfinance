@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from zfinance.importers import (
-    ImportFormatError, _parse_amount, parse_csv, parse_mapped,
+    ImportFormatError, UnreadableFileError, _parse_amount, parse_csv, parse_mapped,
 )
 
 SAMPLES = Path(__file__).resolve().parent.parent / "sample_data"
@@ -86,3 +86,18 @@ def test_parse_amount(text, amount):
 def test_infinite_amount_is_skipped_with_a_warning():
     res = parse_csv("Date,Description,Amount\n2026-01-02,METRO,-5.00\n2026-01-03,ESSO,-6.00\n2026-01-04,X,inf\n")
     assert len(res.df) == 2 and "Skipped 1 row" in res.warnings[0]
+
+
+@pytest.mark.parametrize("data", [
+    b"", b"  \n\n", b"PK\x03\x04\x00\x00", "Date,Description,Amount\n".encode("utf-16"),
+    b'Date,Description,Amount\n2026-01-05,"' + b"A" * 200_000 + b'",-1\n',
+], ids=["empty", "blank", "excel", "utf-16", "huge field"])
+def test_unreadable_files_give_a_clear_error(data):
+    with pytest.raises(UnreadableFileError):
+        parse_csv(data)
+
+
+def test_old_mac_line_endings_and_skipping_every_row():
+    data = b"Date,Description,Amount\r2026-01-02,METRO,-5.00\r2026-01-03,ESSO,-6.00\r"
+    assert len(parse_csv(data).df) == 2
+    assert parse_mapped(data, 0, 1, 2, skip_rows=20).df.empty
