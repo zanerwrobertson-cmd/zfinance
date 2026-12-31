@@ -5,6 +5,7 @@ A local-first personal finance app that imports bank CSV exports, categorizes tr
 ## Features
 
 - **Import** CSV exports from Canadian banks (RBC, TD, CIBC, BMO, Scotiabank). It detects header and headerless formats automatically, and falls back to manual column mapping when it can't work out a file.
+- **Import TD statements (PDF)** for chequing and savings accounts. Every transaction is checked against the balances TD prints, and the file is refused if they don't match. Scans and credit card statements aren't supported.
 - **Deduplicated re-imports**: importing an overlapping export only adds the new rows, and genuine same-day duplicates (two $2.10 coffees) are kept.
 - **ML categorization** with a confidence score on every prediction.
 - **Review queue**: the least confident predictions come first. Correcting one can label every transaction from the same merchant, and retraining updates the rest.
@@ -94,6 +95,8 @@ Good to know: the same person using Google one day and a password the next gets 
 app.py                    Streamlit UI: Import, Review, Dashboard, Budgets
 zfinance/
   importers.py            CSV parsing: header detection, headerless inference, manual mapping
+  td_pdf.py               TD PDF statements, checked against the printed balances
+  pdf_text.py             Reads text from PDFs in a separate, limited process
   normalize.py            Cleans raw bank descriptions into merchant strings
   accounts.py             Per-user databases and account deletion
   db.py                   SQLite store: transactions, budgets, model run history

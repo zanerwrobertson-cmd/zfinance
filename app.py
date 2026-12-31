@@ -21,6 +21,8 @@ from zfinance.importers import (
     ImportFormatError, ParseResult, UnreadableFileError, escape_formula, parse_csv,
     parse_mapped, preview_rows,
 )
+from zfinance.pdf_text import read_pdf
+from zfinance.td_pdf import parse_td_pdf
 
 if not runtime.exists():  # plain `python app.py`, where st.stop() doesn't stop anything
     sys.exit("zfinance can't run with `python app.py`. Use `python start.py` when hosted, "
@@ -96,6 +98,11 @@ def safe(df: pd.DataFrame) -> pd.DataFrame:
     return df.apply(lambda column: column.map(escape_formula) if column.dtype == object else column)
 
 
+@st.cache_data(scope="session", show_spinner="Reading PDF...")  # session: never shared between users
+def pdf_words(data: bytes):
+    return read_pdf(data)
+
+
 def with_date_order(file_id: str, parse) -> ParseResult | None:
     """Parse a file, asking which comes first if its dates could be read either way."""
     res = parse()
@@ -131,7 +138,8 @@ def map_columns(up, account: str, invert: bool) -> None:
 
 def page_import():
     st.header("Import")
-    ups = st.file_uploader("Bank CSV exports", type=["csv"], accept_multiple_files=True)
+    ups = st.file_uploader("Bank CSV exports or TD chequing statements (PDF)", type=["csv", "pdf"],
+                           accept_multiple_files=True)
     account = st.text_input("Account name for the files above (import each account separately)", "Chequing")
     invert = st.toggle("Invert sign (use if spending shows up as positive)")
 
@@ -143,8 +151,12 @@ def page_import():
                 st.caption("Already imported.")
                 continue
             try:
+                if up.name.lower().endswith(".pdf"):
+                    parse = partial(parse_td_pdf, pdf_words(up.getvalue()))
+                else:
+                    parse = partial(parse_csv, up.getvalue())
                 res = with_date_order(
-                    up.file_id, partial(parse_csv, up.getvalue(), account_name=account, invert_sign=invert))
+                    up.file_id, partial(parse, account_name=account, invert_sign=invert))
                 if res is None:
                     waiting = True
                     continue
