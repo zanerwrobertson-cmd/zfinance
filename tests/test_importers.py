@@ -143,3 +143,15 @@ def test_stray_quote_is_refused_instead_of_losing_rows():
         parse_csv("Date,Description,Amount\n" + "".join(rows))
     rows[2] = '2026-01-03,"SHOP3\nLONDON ON",-3.00\n'  # a properly quoted line break is fine
     assert len(parse_csv("Date,Description,Amount\n" + "".join(rows)).df) == 28
+
+
+def test_semicolon_files_with_comma_decimals():
+    one = parse_csv("Date;Description;Montant\n2026-01-02;CAFE;-1,50\n2026-01-03;METRO;-1 234,56\n").df
+    assert one["amount"].tolist() == [-1.5, -1234.56]
+    two = parse_csv("Date;Description;Retrait;Dépôt\n2026-01-02;CAFE;1,50;\n2026-01-03;PAIE;;900,00\n".encode("cp1252")).df
+    assert two["amount"].tolist() == [-1.5, 900]
+
+
+def test_semicolons_in_a_comma_file_are_just_text():
+    df = parse_csv('Date,Description,Amount\n2026-01-02,"A;B;C;D",-1.50\n').df
+    assert df[["description", "amount"]].values.tolist() == [["A;B;C;D", -1.5]]

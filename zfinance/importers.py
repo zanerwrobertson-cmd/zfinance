@@ -40,9 +40,9 @@ class UnreadableFileError(ImportFormatError):
 DATE_HEADERS = ["transaction date", "date posted", "posted date", "date"]
 DESC_HEADERS = ["description 1", "description", "merchant", "payee", "details", "name", "memo"]
 DESC2_HEADERS = ["description 2", "sub-description", "sub description"]
-AMOUNT_HEADERS = ["cad$", "transaction amount", "amount", "cad amount"]
-DEBIT_HEADERS = ["debit", "withdrawals", "withdrawal", "money out"]
-CREDIT_HEADERS = ["credit", "deposits", "deposit", "money in"]
+AMOUNT_HEADERS = ["cad$", "transaction amount", "amount", "cad amount", "montant"]
+DEBIT_HEADERS = ["debit", "withdrawals", "withdrawal", "money out", "retrait", "débit"]
+CREDIT_HEADERS = ["credit", "deposits", "deposit", "money in", "dépôt", "crédit"]
 ACCOUNT_HEADERS = ["account type", "account", "first bank card", "card number"]
 
 
@@ -66,10 +66,13 @@ def _read_raw(data: bytes | str) -> list[list[str]]:
                 continue
     else:
         text = data
+    lines = [line for line in text.splitlines() if line.strip()][:10]
+    # Quebec banks separate columns with semicolons, because the comma is their decimal point.
+    delimiter = ";" if lines and all(line.count(";") >= 2 for line in lines) else ","
     try:
-        rows = list(csv.reader(io.StringIO(text, newline=None)))  # newline=None: accept any line ending
+        rows = list(csv.reader(io.StringIO(text, newline=None), delimiter=delimiter))  # newline=None: accept any line ending
         if any("\n" in c for r in rows for c in r):  # a stray quote swallows the lines after it; strict mode raises
-            list(csv.reader(io.StringIO(text, newline=None), strict=True))
+            list(csv.reader(io.StringIO(text, newline=None), delimiter=delimiter, strict=True))
     except csv.Error:
         raise UnreadableFileError("This file is damaged or isn't a CSV file. "
                                   "Check it for a stray quotation mark.") from None
