@@ -77,13 +77,16 @@ def retrain() -> None:
     st.info(workflows.retrain(store))
 
 
-def import_parsed(df: pd.DataFrame) -> None:
+def import_parsed(files: dict[str, pd.DataFrame]) -> None:
+    """Import files, given as uploaded file id -> parsed rows."""
     try:
-        inserted, skipped = store.add_transactions(df)
+        inserted, skipped = workflows.import_files(store, list(files.values()))
     except TooManyTransactions as e:
         st.error(f"{e}")
         return
     st.success(f"Imported {inserted} transactions ({skipped} duplicates skipped).")
+    # Files stay listed, so without this the next import would save them again under a changed account name.
+    st.session_state.setdefault("imported", set()).update(files)
     if inserted:
         retrain()
 
@@ -106,49 +109,67 @@ def with_date_order(file_id: str, parse) -> ParseResult | None:
 # ---------------- pages ----------------
 
 
+def map_columns(up, account: str, invert: bool) -> None:
+    """Import one file whose columns couldn't be detected, using the columns the user picks."""
+    data, key = up.getvalue(), up.file_id
+    rows = preview_rows(data)
+    st.dataframe(safe(pd.DataFrame(rows)), width="stretch", key=f"rows-{key}")
+    width = max(len(r) for r in rows)
+    cols = list(range(width))
+    c1, c2, c3, c4 = st.columns(4)
+    date_col = c1.selectbox("Date column", cols, 0, key=f"date-{key}")
+    desc_col = c2.selectbox("Description column", cols, min(1, width - 1), key=f"desc-{key}")
+    amt_col = c3.selectbox("Amount column", cols, min(2, width - 1), key=f"amount-{key}")
+    skip = c4.number_input("Skip rows", 0, 20, 0, key=f"skip-{key}")
+    res = with_date_order(key, partial(parse_mapped, data, date_col, desc_col, amt_col, int(skip), account, invert))
+    if res and st.button("Import with this mapping", type="primary", key=f"import-{key}"):
+        if res.df.empty:
+            st.error("No rows parsed with that mapping.")
+        else:
+            import_parsed({key: res.df})
+
+
 def page_import():
     st.header("Import")
-    up = st.file_uploader("Bank CSV export", type=["csv"])
-    account = st.text_input("Account name", "Chequing")
+    ups = st.file_uploader("Bank CSV exports", type=["csv"], accept_multiple_files=True)
+    account = st.text_input("Account name for the files above (import each account separately)", "Chequing")
     invert = st.toggle("Invert sign (use if spending shows up as positive)")
 
-    if up is not None:
-        data = up.getvalue()
-        try:
-            res = with_date_order(up.file_id, partial(parse_csv, data, account_name=account, invert_sign=invert))
-            if res is None:
-                return
-            st.caption(f"Detected format: {res.source_format}")
-            for w in res.warnings:
-                st.warning(w)
-            st.dataframe(safe(res.df.head(20)), width="stretch")
-            if st.button("Import these transactions", type="primary"):
-                import_parsed(res.df)
-        except UnreadableFileError as e:
-            st.error(f"{e}")
-        except ImportFormatError as e:
-            st.error(f"{e}")
-            rows = preview_rows(data)
-            st.dataframe(safe(pd.DataFrame(rows)), width="stretch")
-            width = max(len(r) for r in rows)
-            cols = list(range(width))
-            c1, c2, c3, c4 = st.columns(4)
-            date_col = c1.selectbox("Date column", cols, 0)
-            desc_col = c2.selectbox("Description column", cols, min(1, width - 1))
-            amt_col = c3.selectbox("Amount column", cols, min(2, width - 1))
-            skip = c4.number_input("Skip rows", 0, 20, 0)
-            res = with_date_order(
-                up.file_id, partial(parse_mapped, data, date_col, desc_col, amt_col, int(skip), account, invert))
-            if res and st.button("Import with this mapping", type="primary"):
-                if res.df.empty:
-                    st.error("No rows parsed with that mapping.")
-                else:
-                    import_parsed(res.df)
+    ready, waiting = {}, False
+    for up in ups:
+        with st.container(border=True):
+            st.text(up.name)
+            if up.file_id in st.session_state.get("imported", ()):
+                st.caption("Already imported.")
+                continue
+            try:
+                res = with_date_order(
+                    up.file_id, partial(parse_csv, up.getvalue(), account_name=account, invert_sign=invert))
+                if res is None:
+                    waiting = True
+                    continue
+                st.caption(f"Detected format: {res.source_format}. {len(res.df)} transactions.")
+                for w in res.warnings:
+                    st.warning(w)
+                st.dataframe(safe(res.df.head(20)), width="stretch", key=f"preview-{up.file_id}")
+                ready[up.file_id] = res.df
+            except UnreadableFileError as e:
+                st.error(f"{e}")
+            except ImportFormatError as e:
+                st.error(f"{e}")
+                map_columns(up, account, invert)
+    if waiting:
+        st.info("Answer the date question above to import.")
+    elif ready and st.button("Import these transactions", type="primary"):
+        import_parsed(ready)
+        if left := len({up.file_id for up in ups} - st.session_state.get("imported", set())):
+            st.warning(f"Files not imported: {left}. See the list above.")
 
     st.divider()
     st.subheader("Your data")
     if st.button("Delete all transactions"):
         store.clear()
+        st.session_state.pop("imported", None)
         st.success("Cleared.")
 
 
