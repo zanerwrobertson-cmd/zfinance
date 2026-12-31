@@ -80,7 +80,7 @@ def parse_td_pdf(pages: list[list[list[Word]]] | None, account_name: str = "", i
         if m := re.search(r"Page (\d+) of (\d+)", text):
             if (int(m[1]), int(m[2])) != (number, len(pages)):
                 raise _refuse("some pages are missing.")
-        head = next((i for i, line in enumerate(page) if [w[0] for w in line] == _HEADINGS), None)
+        head = next((i for i, line in enumerate(page) if [w[0].title() for w in line] == _HEADINGS), None)
         if head is None:
             continue
         _, withdrawals, deposits, dates, _ = page[head]
@@ -94,12 +94,15 @@ def parse_td_pdf(pages: list[list[list[Word]]] | None, account_name: str = "", i
             shown = "".join(w[0] for w in line if w[1] >= dates[2])
             amounts = [_cents("".join(cell)) if cell else None for cell in (out, into)]
             printed = _cents(shown)
-            if description == "Total":
-                continue
-            if description in ("STARTING BALANCE", "BALANCE FORWARD"):
+            if description == "Total" or (not description and not when):  # TD sometimes leaves the label out
+                break
+            if description in ("STARTING BALANCE", "BALANCE FORWARD", "CLOSING BALANCE"):
                 if printed is None or (balance is not None and printed != balance):
                     raise _refuse("the balances between pages don't match.")
-                balance = printed
+                balance, checked = printed, True
+                continue
+            if rows and len(description.split()) == len(line):  # only text: the description above continues
+                rows[-1]["description"] += f" {description}"
                 continue
             if balance is None or not description or not when or (amounts[0] is None) == (amounts[1] is None):
                 raise _refuse("a row couldn't be read.")

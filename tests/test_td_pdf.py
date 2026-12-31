@@ -89,3 +89,14 @@ def test_other_pdfs_are_refused():
 def test_a_pdf_that_hangs_is_stopped(monkeypatch):
     monkeypatch.setattr(pdf_text, "READ_SECONDS", 0.01)
     assert read_pdf(_pdf(PAGE_1)) is None
+
+
+def test_other_layouts_td_has_used(monkeypatch):
+    monkeypatch.setitem(globals(), "HEAD", HEAD.upper())
+    page = [*PAGE_1[:3], ("FROM A FRIEND", "", "", "", ""), PAGE_1[3], ("CLOSING BALANCE", "", "", "JAN30", "1,006.61"),
+            ("", "204.50", "1,111.11", "", ""), ("Overdraft limit", "", "", "", "")]
+    df = _parse(page)
+    assert df["amount"].tolist() == [-4.50, 1111.11, -200.00]
+    assert df["description"].tolist() == ["COFFEE 12.50 _F", "E-TRANSFER ***abc FROM A FRIEND", "GROCER _F"]
+    with pytest.raises(UnreadableFileError, match="don't match"):
+        _parse([*page[:5], _swap(page, 5, balance="1.00")[5]])
