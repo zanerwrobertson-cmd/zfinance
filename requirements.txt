@@ -5,3 +5,4 @@ streamlit==1.66.0
 Authlib==1.10.0
 httpx==0.29.0
 plotly==7.1.0
+pypdfium2==5.16.1
