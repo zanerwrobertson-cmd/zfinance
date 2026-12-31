@@ -2,8 +2,22 @@
 
 from __future__ import annotations
 
+import pandas as pd
+
 from .categorizer import Categorizer, evaluate
 from .db import Store
+
+
+def import_files(store: Store, files: list[pd.DataFrame]) -> tuple[int, int]:
+    """Add parsed files, all or nothing. Returns (inserted, skipped_as_duplicate).
+
+    Repeats within one file are genuine purchases, but rows shared by overlapping files are not,
+    so each file is hashed on its own before they are combined.
+    """
+    rows = pd.concat(files, ignore_index=True)
+    hashes = pd.Series([h for df in files for h in store._hashes(df)], dtype=str)
+    inserted, _ = store.add_transactions(rows[~hashes.duplicated()])
+    return inserted, len(rows) - inserted
 
 
 def retrain(store: Store) -> str:
