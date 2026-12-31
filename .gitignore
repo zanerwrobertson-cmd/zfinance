@@ -8,6 +8,7 @@ data/
 *.db-shm
 *.csv
 !sample_data/*.csv
+*.pdf
 *.xlsx
 *.xls
 *.ofx
