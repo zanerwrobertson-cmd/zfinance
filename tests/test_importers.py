@@ -134,3 +134,12 @@ def test_formulas_are_escaped(text):
 @pytest.mark.parametrize("value", ["METRO", "-5.00", "+1.25", "", None, 3.5])
 def test_ordinary_values_are_not_escaped(value):
     assert escape_formula(value) == value
+
+
+def test_stray_quote_is_refused_instead_of_losing_rows():
+    rows = [f"2026-01-{i:02d},SHOP{i},-{i}.00\n" for i in range(1, 29)]
+    rows[2] = rows[2].replace("SHOP3", '"SHOP3')
+    with pytest.raises(UnreadableFileError, match="stray quotation mark"):
+        parse_csv("Date,Description,Amount\n" + "".join(rows))
+    rows[2] = '2026-01-03,"SHOP3\nLONDON ON",-3.00\n'  # a properly quoted line break is fine
+    assert len(parse_csv("Date,Description,Amount\n" + "".join(rows)).df) == 28

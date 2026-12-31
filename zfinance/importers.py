@@ -68,8 +68,11 @@ def _read_raw(data: bytes | str) -> list[list[str]]:
         text = data
     try:
         rows = list(csv.reader(io.StringIO(text, newline=None)))  # newline=None: accept any line ending
+        if any("\n" in c for r in rows for c in r):  # a stray quote swallows the lines after it; strict mode raises
+            list(csv.reader(io.StringIO(text, newline=None), strict=True))
     except csv.Error:
-        raise UnreadableFileError("This file is damaged or isn't a CSV file.") from None
+        raise UnreadableFileError("This file is damaged or isn't a CSV file. "
+                                  "Check it for a stray quotation mark.") from None
     rows = [[c.strip() for c in r] for r in rows]
     rows = [r for r in rows if any(c for c in r)]
     if not rows:
